@@ -7,6 +7,9 @@ public class Nest : MonoBehaviour
     [SerializeField] private int initialWorkerCount = 3;
     [SerializeField] private float spawnRadius = 1.5f;
 
+    [Header("Danger")]
+    [SerializeField] private float dangerDuration = 5f;
+
     [Header("Costs")]
     [SerializeField] private int normalWorkerFoodCost = 10;
     [SerializeField] private int fastWorkerFoodCost = 15;
@@ -20,6 +23,7 @@ public class Nest : MonoBehaviour
     [SerializeField] private int waterWorkerWaterFoodCost = 5;
 
     private ColonyInventory colonyInventory;
+    private float lastDamageTime = -999f;
 
     public void Initialize(ColonyInventory inventory)
     {
@@ -30,6 +34,16 @@ public class Nest : MonoBehaviour
     public ColonyInventory GetInventory()
     {
         return colonyInventory;
+    }
+
+    public void NotifyDamageTaken()
+    {
+        lastDamageTime = Time.time;
+    }
+
+    public bool IsInDanger()
+    {
+        return Time.time < lastDamageTime + dangerDuration;
     }
 
     public bool TryCreateEgg(WorkerType type)

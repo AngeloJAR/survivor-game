@@ -11,7 +11,7 @@ public class WorkerAnt : MonoBehaviour
     [SerializeField] private float soldierAttackRange = 0.8f;
     [SerializeField] private int soldierDamage = 10;
     [SerializeField] private float soldierAttackCooldown = 1f;
-    [SerializeField] private float soldierDefenseRadius = 6f;
+    [SerializeField] private float soldierDefenseRadius = 12f;
 
     [Header("Fire")]
     [SerializeField] private float fireBurnDuration = 3f;
@@ -23,13 +23,17 @@ public class WorkerAnt : MonoBehaviour
     [SerializeField] private float waterSlowMultiplier = 0.5f;
 
     [Header("Movement Separation")]
-    [SerializeField] private float separationRadius = 0.7f;
+    [SerializeField] private float separationRadius = 0.8f;
     [SerializeField] private float separationStrength = 2f;
 
     [Header("Idle Around Nest")]
     [SerializeField] private float idleRadius = 2.2f;
-    [SerializeField] private float idlePointReachDistance = 0.2f;
+    [SerializeField] private float idlePointReachDistance = 0.25f;
     [SerializeField] private float idlePointRefreshTime = 2f;
+
+    [Header("Anti Stuck")]
+    [SerializeField] private float stuckCheckTime = 1f;
+    [SerializeField] private float stuckMinDistance = 0.05f;
 
     private Rigidbody2D rb;
     private Nest homeNest;
@@ -38,7 +42,7 @@ public class WorkerAnt : MonoBehaviour
     private bool carryingFood;
 
     private FoodType carriedFoodType = FoodType.Normal;
-    private int carriedFoodAmount = 0;
+    private int carriedFoodAmount;
 
     private float moveSpeed;
     private int carryAmount;
@@ -49,13 +53,19 @@ public class WorkerAnt : MonoBehaviour
     private float idleTimer;
     private bool hasIdleTarget;
 
+    private Vector2 lastPosition;
+    private float stuckTimer;
+
     public void Initialize(Nest nest, WorkerType type = WorkerType.Normal)
     {
         homeNest = nest;
         workerType = type;
+
         ApplyTypeStats();
         ApplyVisual();
         PickNewIdlePoint();
+
+        lastPosition = transform.position;
     }
 
     public Nest GetHomeNest()
@@ -73,6 +83,7 @@ public class WorkerAnt : MonoBehaviour
         rb = GetComponent<Rigidbody2D>();
         moveSpeed = baseMoveSpeed;
         carryAmount = baseCarryAmount;
+        lastPosition = transform.position;
     }
 
     private void FixedUpdate()
@@ -83,13 +94,22 @@ public class WorkerAnt : MonoBehaviour
             return;
         }
 
-        if (workerType == WorkerType.Soldier || workerType == WorkerType.Fire || workerType == WorkerType.Water)
+        CheckIfStuck();
+
+        if (IsCombatWorker())
         {
-            HandleSoldierBehavior();
+            HandleCombatBehavior();
             return;
         }
 
         HandleWorkerBehavior();
+    }
+
+    private bool IsCombatWorker()
+    {
+        return workerType == WorkerType.Soldier ||
+               workerType == WorkerType.Fire ||
+               workerType == WorkerType.Water;
     }
 
     private void HandleWorkerBehavior()
@@ -115,8 +135,33 @@ public class WorkerAnt : MonoBehaviour
         }
     }
 
-    private void HandleSoldierBehavior()
+    private void HandleCombatBehavior()
     {
+        if (homeNest != null && homeNest.IsInDanger())
+        {
+            targetEnemy = FindClosestEnemyNearNest();
+
+            if (targetEnemy != null)
+            {
+                float distanceToEnemy = Vector2.Distance(transform.position, targetEnemy.transform.position);
+
+                if (distanceToEnemy > soldierAttackRange)
+                {
+                    MoveToPosition(targetEnemy.transform.position);
+                }
+                else
+                {
+                    rb.linearVelocity = CalculateSeparationForce() * moveSpeed;
+                    TryAttackEnemy();
+                }
+
+                return;
+            }
+
+            MoveToPosition(homeNest.transform.position);
+            return;
+        }
+
         if (targetEnemy == null)
         {
             targetEnemy = FindClosestEnemy();
@@ -124,15 +169,27 @@ public class WorkerAnt : MonoBehaviour
 
         if (targetEnemy != null)
         {
-            float distance = Vector2.Distance(transform.position, targetEnemy.transform.position);
+            float enemyDistanceToNest = Vector2.Distance(
+                targetEnemy.transform.position,
+                homeNest.transform.position
+            );
 
-            if (distance > soldierAttackRange)
+            if (enemyDistanceToNest > soldierDefenseRadius)
+            {
+                targetEnemy = null;
+                HandleIdleAroundNest();
+                return;
+            }
+
+            float distanceToEnemy = Vector2.Distance(transform.position, targetEnemy.transform.position);
+
+            if (distanceToEnemy > soldierAttackRange)
             {
                 MoveToPosition(targetEnemy.transform.position);
             }
             else
             {
-                rb.linearVelocity = Vector2.zero;
+                rb.linearVelocity = CalculateSeparationForce() * moveSpeed;
                 TryAttackEnemy();
             }
 
@@ -144,12 +201,6 @@ public class WorkerAnt : MonoBehaviour
 
     private void HandleIdleAroundNest()
     {
-        if (homeNest == null)
-        {
-            rb.linearVelocity = Vector2.zero;
-            return;
-        }
-
         idleTimer += Time.fixedDeltaTime;
 
         if (!hasIdleTarget || idleTimer >= idlePointRefreshTime)
@@ -173,8 +224,28 @@ public class WorkerAnt : MonoBehaviour
 
         Vector2 offset = Random.insideUnitCircle * idleRadius;
         idleTargetPoint = (Vector2)homeNest.transform.position + offset;
+
         idleTimer = 0f;
         hasIdleTarget = true;
+    }
+
+    private void CheckIfStuck()
+    {
+        stuckTimer += Time.fixedDeltaTime;
+
+        if (stuckTimer < stuckCheckTime) return;
+
+        float movedDistance = Vector2.Distance(rb.position, lastPosition);
+
+        if (movedDistance < stuckMinDistance)
+        {
+            targetFood = null;
+            targetEnemy = null;
+            PickNewIdlePoint();
+        }
+
+        lastPosition = rb.position;
+        stuckTimer = 0f;
     }
 
     private void ApplyTypeStats()
@@ -197,21 +268,21 @@ public class WorkerAnt : MonoBehaviour
                 moveSpeed += 0.5f;
                 carryAmount = 0;
                 soldierDamage = 10;
-                soldierDefenseRadius = 6f;
+                soldierDefenseRadius = 12f;
                 break;
 
             case WorkerType.Fire:
                 moveSpeed += 0.3f;
                 carryAmount = 0;
                 soldierDamage = 18;
-                soldierDefenseRadius = 7f;
+                soldierDefenseRadius = 12f;
                 break;
 
             case WorkerType.Water:
                 moveSpeed += 0.4f;
                 carryAmount = 0;
                 soldierDamage = 8;
-                soldierDefenseRadius = 7f;
+                soldierDefenseRadius = 12f;
                 break;
 
             case WorkerType.Normal:
@@ -259,17 +330,21 @@ public class WorkerAnt : MonoBehaviour
         FoodResource[] allFood = FindObjectsByType<FoodResource>(FindObjectsSortMode.None);
 
         FoodResource closest = null;
-        float closestDistance = Mathf.Infinity;
+        float closestDistanceToWorker = Mathf.Infinity;
 
         foreach (FoodResource food in allFood)
         {
             if (food == null) continue;
 
-            float distance = Vector2.Distance(transform.position, food.transform.position);
+            float distanceToWorker = Vector2.Distance(transform.position, food.transform.position);
+            float distanceToNest = Vector2.Distance(food.transform.position, homeNest.transform.position);
 
-            if (distance <= searchRadius && distance < closestDistance)
+            if (distanceToWorker > searchRadius) continue;
+            if (distanceToNest > searchRadius * 1.5f) continue;
+
+            if (distanceToWorker < closestDistanceToWorker)
             {
-                closestDistance = distance;
+                closestDistanceToWorker = distanceToWorker;
                 closest = food;
             }
         }
@@ -282,17 +357,48 @@ public class WorkerAnt : MonoBehaviour
         EnemyHealth[] allEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
 
         EnemyHealth closest = null;
-        float closestDistance = Mathf.Infinity;
+        float closestDistanceToNest = Mathf.Infinity;
 
         foreach (EnemyHealth enemy in allEnemies)
         {
             if (enemy == null) continue;
 
-            float distance = Vector2.Distance(transform.position, enemy.transform.position);
+            float distanceToNest = Vector2.Distance(
+                enemy.transform.position,
+                homeNest.transform.position
+            );
 
-            if (distance <= soldierDefenseRadius && distance < closestDistance)
+            if (distanceToNest > soldierDefenseRadius) continue;
+
+            if (distanceToNest < closestDistanceToNest)
             {
-                closestDistance = distance;
+                closestDistanceToNest = distanceToNest;
+                closest = enemy;
+            }
+        }
+
+        return closest;
+    }
+
+    private EnemyHealth FindClosestEnemyNearNest()
+    {
+        EnemyHealth[] allEnemies = FindObjectsByType<EnemyHealth>(FindObjectsSortMode.None);
+
+        EnemyHealth closest = null;
+        float closestDistanceToNest = Mathf.Infinity;
+
+        foreach (EnemyHealth enemy in allEnemies)
+        {
+            if (enemy == null) continue;
+
+            float distanceToNest = Vector2.Distance(
+                enemy.transform.position,
+                homeNest.transform.position
+            );
+
+            if (distanceToNest < closestDistanceToNest)
+            {
+                closestDistanceToNest = distanceToNest;
                 closest = enemy;
             }
         }
@@ -302,13 +408,26 @@ public class WorkerAnt : MonoBehaviour
 
     private void MoveToPosition(Vector2 targetPosition)
     {
-        Vector2 desiredDirection = (targetPosition - rb.position).normalized;
-        Vector2 separation = CalculateSeparationForce();
-        Vector2 finalDirection = (desiredDirection + separation).normalized;
+        Vector2 desiredDirection = targetPosition - rb.position;
 
-        if (finalDirection == Vector2.zero)
+        if (desiredDirection.magnitude <= 0.05f)
+        {
+            rb.linearVelocity = CalculateSeparationForce() * moveSpeed;
+            return;
+        }
+
+        desiredDirection.Normalize();
+
+        Vector2 separation = CalculateSeparationForce();
+        Vector2 finalDirection = desiredDirection + separation;
+
+        if (finalDirection.sqrMagnitude <= 0.001f)
         {
             finalDirection = desiredDirection;
+        }
+        else
+        {
+            finalDirection.Normalize();
         }
 
         rb.linearVelocity = finalDirection * moveSpeed;
@@ -321,12 +440,13 @@ public class WorkerAnt : MonoBehaviour
 
         foreach (Collider2D hit in nearby)
         {
+            if (hit == null) continue;
             if (hit.attachedRigidbody == rb) continue;
 
             WorkerAnt otherWorker = hit.GetComponent<WorkerAnt>();
             if (otherWorker == null) continue;
 
-            Vector2 diff = (Vector2)transform.position - (Vector2)hit.transform.position;
+            Vector2 diff = rb.position - (Vector2)hit.transform.position;
             float distance = diff.magnitude;
 
             if (distance <= 0.001f) continue;
@@ -364,36 +484,29 @@ public class WorkerAnt : MonoBehaviour
         }
 
         lastAttackTime = Time.time;
-
-        if (targetEnemy == null || targetEnemy.gameObject == null)
-        {
-            targetEnemy = null;
-        }
     }
 
     private void OnTriggerEnter2D(Collider2D collision)
     {
-        if (workerType == WorkerType.Soldier) return;
+        if (IsCombatWorker()) return;
+        if (carryingFood) return;
 
-        if (!carryingFood)
+        FoodResource food = collision.GetComponent<FoodResource>();
+
+        if (food != null && food == targetFood)
         {
-            FoodResource food = collision.GetComponent<FoodResource>();
+            carryingFood = true;
+            carriedFoodType = food.GetFoodType();
+            carriedFoodAmount = food.GetFood();
 
-            if (food != null && food == targetFood)
-            {
-                carryingFood = true;
-                carriedFoodType = food.GetFoodType();
-                carriedFoodAmount = food.GetFood();
-
-                targetFood = null;
-                Destroy(food.gameObject);
-            }
+            targetFood = null;
+            Destroy(food.gameObject);
         }
     }
 
     private void OnCollisionEnter2D(Collision2D collision)
     {
-        if (workerType == WorkerType.Soldier) return;
+        if (IsCombatWorker()) return;
         if (!carryingFood) return;
 
         Nest nest = collision.gameObject.GetComponent<Nest>();
@@ -410,6 +523,7 @@ public class WorkerAnt : MonoBehaviour
             carryingFood = false;
             carriedFoodType = FoodType.Normal;
             carriedFoodAmount = 0;
+
             PickNewIdlePoint();
         }
     }

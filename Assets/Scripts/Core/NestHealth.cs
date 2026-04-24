@@ -18,6 +18,12 @@ public class NestHealth : MonoBehaviour
     {
         currentHealth -= damage;
 
+        Nest nest = GetComponent<Nest>();
+        if (nest != null)
+        {
+            nest.NotifyDamageTaken();
+        }
+
         if (currentHealth <= 0)
         {
             currentHealth = 0;
