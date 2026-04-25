@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ee75f5bfd504f9242b9ac2f89d05c984, type: 3}
+  m_Name: WorldConfig
+  m_EditorClassIdentifier: Assembly-CSharp::Game.World.Core.WorldConfig
+  width: 200
+  height: 200
+  chunkSize: 16
+  useRandomSeed: 1
+  seed: 12345
+  heightScale: 40
+  moistureScale: 35
+  temperatureScale: 45
+  waterLevel: 0.14
+  mountainLevel: 0.8
