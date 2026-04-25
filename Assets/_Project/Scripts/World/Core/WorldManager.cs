@@ -49,5 +49,77 @@ namespace Game.World.Core
                 || tile.Biome == BiomeType.Forest
                 || tile.Biome == BiomeType.Jungle;
         }
+
+        public WorldTile GetTile(Vector2Int position)
+        {
+            if (WorldData == null)
+                return null;
+
+            if (position.x < 0 || position.y < 0)
+                return null;
+
+            if (position.x >= WorldData.Width || position.y >= WorldData.Height)
+                return null;
+
+            return WorldData.Tiles[position.x, position.y];
+        }
+
+        public void AddFoodPheromone(Vector2Int position, float amount)
+        {
+            WorldTile tile = GetTile(position);
+
+            if (tile == null)
+                return;
+
+            tile.FoodPheromone += amount;
+
+            if (tile.FoodPheromone > 100f)
+                tile.FoodPheromone = 100f;
+        }
+
+        public void AddHomePheromone(Vector2Int position, float amount)
+        {
+            WorldTile tile = GetTile(position);
+
+            if (tile == null)
+                return;
+
+            tile.HomePheromone += amount;
+
+            if (tile.HomePheromone > 100f)
+                tile.HomePheromone = 100f;
+        }
+
+        
+        public void EvaporatePheromones(float deltaTime)
+        {
+            if (WorldData == null)
+                return;
+
+            float evaporationRate = 0.98f;
+
+            for (int x = 0; x < WorldData.Width; x++)
+            {
+                for (int y = 0; y < WorldData.Height; y++)
+                {
+                    WorldTile tile = WorldData.Tiles[x, y];
+
+                    tile.FoodPheromone *= Mathf.Pow(evaporationRate, deltaTime * 10f);
+                    tile.HomePheromone *= Mathf.Pow(evaporationRate, deltaTime * 10f);
+
+                    if (tile.FoodPheromone < 0.05f)
+                        tile.FoodPheromone = 0f;
+
+                    if (tile.HomePheromone < 0.05f)
+                        tile.HomePheromone = 0f;
+                }
+            }
+        }
+
+        private void Update()
+        {
+            EvaporatePheromones(Time.deltaTime);
+        }
+
     }
 }

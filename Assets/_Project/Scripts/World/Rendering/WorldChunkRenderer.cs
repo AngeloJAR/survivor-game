@@ -72,6 +72,8 @@ namespace Game.World.Rendering
                 Vector3Int pos = new Vector3Int(tile.X, tile.Y, 0);
 
                 groundTilemap.SetTile(pos, GetBiomeTile(tile.Biome));
+                groundTilemap.SetTileFlags(pos, TileFlags.None);
+                groundTilemap.SetColor(pos, GetPheromoneDebugColor(tile));
 
                 TileBase resourceTile = GetResourceTile(tile.ResourceType);
                 resourcesTilemap.SetTile(pos, resourceTile);
@@ -130,5 +132,20 @@ namespace Game.World.Rendering
                 _ => null
             };
         }
+
+        private Color GetPheromoneDebugColor(WorldTile tile)
+        {
+            float food = Mathf.Clamp01(tile.FoodPheromone / 100f);
+            float home = Mathf.Clamp01(tile.HomePheromone / 100f);
+
+            if (food <= 0f && home <= 0f)
+                return Color.white;
+
+            Color foodColor = Color.Lerp(Color.white, Color.yellow, food);
+            Color homeColor = Color.Lerp(Color.white, Color.cyan, home);
+
+            return Color.Lerp(foodColor, homeColor, home);
+        }
+
     }
 }

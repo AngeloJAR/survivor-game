@@ -20,7 +20,7 @@ namespace Game.World.Entities
 
         public override void Tick(float deltaTime)
         {
-            // El nido por ahora no envejece ni consume energía.
+            Colony?.Tick(deltaTime);
         }
     }
 }
